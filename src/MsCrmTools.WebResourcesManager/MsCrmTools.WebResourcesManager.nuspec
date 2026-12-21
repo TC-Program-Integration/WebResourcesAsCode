@@ -2,7 +2,7 @@
 <package xmlns="http://schemas.microsoft.com/packaging/2012/06/nuspec.xsd">
   <metadata>
     <id>TCProgramIntegration.WebResourcesManager</id>
-    <version>2.2026.11.20</version>
+    <version>2.2026.12.21</version>
     <title>WebResources Manager (TC-Program-Integration Fork)</title>
     <authors>MscrmTools, TC-Program-Integration contributors</authors>
     <owners>TC-Program-Integration</owners>

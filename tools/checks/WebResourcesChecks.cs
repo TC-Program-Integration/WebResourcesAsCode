@@ -32,6 +32,7 @@ namespace WebResourcesChecks
             try
             {
                 CheckPluginControlLoadsWithoutPreserializedResources();
+                CheckTreeSearch();
                 CheckGetPlainTextStripsBomAndKeepsLeadingQuote();
                 CheckSaveToDiskLazyLoadsBinaryPng();
                 CheckRetrieveWebresourcesPagesAndBatches(root);
@@ -97,6 +98,46 @@ namespace WebResourcesChecks
             {
                 Check(ctrl != null, "MyPlugin.GetControl() instantiates MyPluginControl without missing resource exceptions");
             }
+        }
+
+        private static void CheckTreeSearch()
+        {
+            var context = SynchronizationContext.Current;
+            try
+            {
+                using (var ctrl = new MyPlugin().GetControl() as MyPluginControl)
+                using (var explorer = new MscrmTools.WebresourcesManager.Forms.WebresourcesTreeView(ctrl))
+                {
+                    var settings = new Settings();
+                    explorer.Settings = settings;
+                    explorer.OrganizationMajorVersion = 9;
+                    _ = explorer.Handle;
+                    const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+                    var tree = (System.Windows.Forms.TreeView)explorer.GetType().GetField("tv", flags).GetValue(explorer);
+                    var search = (System.Windows.Forms.Control)explorer.GetType().GetField("txtSearch", flags).GetValue(explorer);
+                    foreach (var name in new[] { "new_/one.js", "new_/two.js" })
+                    {
+                        var entity = MakeWebResourceEntity(Guid.NewGuid(), name, 3, "eA==", "1");
+                        ctrl.WebresourcesCache.Add(new Webresource(entity, null, settings));
+                    }
+                    explorer.DisplayNodes(ctrl.WebresourcesCache);
+                    var original = tree.Nodes[0].Nodes[0];
+                    original.Checked = true;
+                    search.Text = "one";
+                    search.Text = "nonexistent";
+                    var elapsed = System.Diagnostics.Stopwatch.StartNew();
+                    while (tree.Nodes.Count > 0 && elapsed.ElapsedMilliseconds < 2500)
+                    {
+                        System.Windows.Forms.Application.DoEvents();
+                        Thread.Sleep(5);
+                    }
+                    Check(tree.Nodes.Count == 0, "No-match search clears outdated resources");
+                    search.Text = "";
+                    Check(original.TreeView == tree && original.Checked && tree.Nodes[0].Nodes.Count == 2,
+                        "Clear search restores the original resource node and check state");
+                }
+            }
+            finally { SynchronizationContext.SetSynchronizationContext(context); }
         }
 
         private static void CheckGetPlainTextStripsBomAndKeepsLeadingQuote()

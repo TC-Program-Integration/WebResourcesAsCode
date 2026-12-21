@@ -31,7 +31,8 @@ namespace MscrmTools.WebresourcesManager.Forms
             txtSearch = new TextBox { Dock = DockStyle.Top, Font = Look.Body };
             Native.StyleInput(txtSearch);
             SetCueBanner(txtSearch, "Search the help");
-            txtSearch.TextChanged += (s, e) => FilterTopics();
+            var txtSearchUpdate = new XrmTools.UI.DebouncedAction(this, FilterTopics);
+            txtSearch.TextChanged += (s, e) => txtSearchUpdate.Schedule(txtSearch.Text.Length == 0);
 
             lbTopics = new ListBox
             {

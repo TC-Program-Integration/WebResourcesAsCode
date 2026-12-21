@@ -28,8 +28,10 @@ namespace MscrmTools.WebresourcesManager.Forms
         public WebresourcesTreeView()
         {
             InitializeComponent();
+            search = new DebouncedAction(this, ApplySearch);
+            Disposed += (s, e) => CancelSearch();
 
-            ToolTip tip = new ToolTip();
+            ToolTip tip = new ToolTip(components);
             tip.SetToolTip(chkSearchInContent, "Search also in files content");
             tip.SetToolTip(chkDisplayExpanded, "Display results as expanded");
 
@@ -37,6 +39,11 @@ namespace MscrmTools.WebresourcesManager.Forms
 
             tv.TreeViewNodeSorter = new NodeSorter();
             tv.ShowNodeToolTips = true;
+            tv.BeforeExpand += (s, e) =>
+            {
+                foreach (TreeNode child in e.Node.Nodes)
+                    if (child is WebresourceNode resource && pendingMarkers.Remove(resource)) resource.UpdateLinkMarker();
+            };
 
             BuildLegend();
             UI.Guided.Native.WatchTheme(this, RefreshTheme);
@@ -107,7 +114,9 @@ namespace MscrmTools.WebresourcesManager.Forms
             pnlLegend.Controls.Add(new Label { AutoSize = true, Tag = "keep-fore", Font = Theme.Font, ForeColor = Theme.RowReady, Text = @"Changed, not pushed" });
             pnlLegend.Controls.Add(new Label { AutoSize = true, Tag = "keep-fore", Font = Theme.Font, ForeColor = Theme.RowConflict, Text = @"Unsaved edits" });
             // Italic marks "not linked": the one font outside Theme, kept because the tree uses the same cue
-            pnlLegend.Controls.Add(new Label { AutoSize = true, Tag = "keep-fore", Font = new Font(Theme.Font, FontStyle.Italic), ForeColor = Theme.Muted, Text = @"Not linked to a file" });
+            var italic = new Font(Theme.Font, FontStyle.Italic);
+            pnlLegend.Disposed += (s, e) => italic.Dispose();
+            pnlLegend.Controls.Add(new Label { AutoSize = true, Tag = "keep-fore", Font = italic, ForeColor = Theme.Muted, Text = @"Not linked to a file" });
             Controls.Add(pnlLegend);
             pnlLegend.SendToBack();
         }
@@ -164,6 +173,7 @@ namespace MscrmTools.WebresourcesManager.Forms
         {
             this.mainControl = mainControl;
             mainControl.WebresourcesCache.CollectionChanged += WebresourcesCache_CollectionChanged;
+            Disposed += (s, e) => mainControl.WebresourcesCache.CollectionChanged -= WebresourcesCache_CollectionChanged;
         }
 
         public event EventHandler<NodeSelectedEventArgs> ContextMenuRequested;
@@ -337,6 +347,9 @@ Webresources will be considered has unchanged", @"Question", MessageBoxButtons.Y
         #region Treeview Display
 
         public WebresourceNode AddSingleNode(Webresource resource, string[] nameParts, FolderNode folder = null)
+            => AddSingleNode(resource, nameParts, folder, false);
+
+        private WebresourceNode AddSingleNode(Webresource resource, string[] nameParts, FolderNode folder, bool batch)
         {
             var fileName = nameParts.Last();
             WebresourceType type = WebresourceType.Auto;
@@ -417,6 +430,8 @@ Webresources will be considered has unchanged", @"Question", MessageBoxButtons.Y
                     break;
             }
 
+            if (node != null && resource.Node != null) node.Checked = resource.Node.Checked;
+            if (resource.Node is WebresourceNode previous && previous.Resource == resource) previous.Detach();
             resource.Node = node;
 
             if (folder != null && node != null)
@@ -426,64 +441,84 @@ Webresources will be considered has unchanged", @"Question", MessageBoxButtons.Y
 
                 folder.Nodes.Add(node);
 
-                (node.Parent as FolderNode)?.SetFolderColor();
+                if (!batch) folder.SetFolderColor();
             }
-
+            if (!batch) node?.UpdateLinkMarker();
             return node;
         }
 
         public void DisplayNodes(IEnumerable<Webresource> resources, Entity theSolution = null, bool expanded = false)
         {
-            Invoke(new Action(() =>
+            if (InvokeRequired)
             {
-                //pnlTop.Visible = false;
-
-                solution = theSolution;
-                if (solution != null)
-                {
-                    lblSolution.Text =
-                        $@"Solution: {solution.GetAttributeValue<string>("friendlyname")} ({solution.GetAttributeValue<string>("version")})";
-                    pnlSolution.Visible = true;
-                }
-                else if (!string.IsNullOrEmpty(sourceCaption))
-                {
-                    lblSolution.Text = sourceCaption;
-                    pnlSolution.Visible = true;
-                }
-                else
-                {
-                    pnlSolution.Visible = false;
-                }
-            }));
-
-            var resourcesToDisplay = mainControl.WebresourcesCache.Where(w => txtSearch.Text.Length == 0
-                                                                || w.ToString().ToLower()
-                                                                    .Contains(txtSearch.Text.ToLower())
-                                                                || chkSearchInContent.Checked
-                                                                && w.UpdatedStringContent.ToLower()
-                                                                    .Contains(txtSearch.Text.ToLower())).ToList();
-
-            if (!resourcesToDisplay.Any() && txtSearch.Text.Length > 0)
-            {
-                txtSearch.BackColor = Color.LightCoral;
+                Invoke(new Action(() => DisplayNodes(resources, theSolution, expanded)));
                 return;
             }
+            CancelSearch();
+            solution = theSolution;
+            if (solution != null)
+            {
+                lblSolution.Text =
+                    $@"Solution: {solution.GetAttributeValue<string>("friendlyname")} ({solution.GetAttributeValue<string>("version")})";
+                pnlSolution.Visible = true;
+            }
+            else if (!string.IsNullOrEmpty(sourceCaption))
+            {
+                lblSolution.Text = sourceCaption;
+                pnlSolution.Visible = true;
+            }
+            else
+            {
+                pnlSolution.Visible = false;
+            }
 
+            tv.BeginUpdate();
+            try
+            {
+                tv.Nodes.Clear();
+                pendingMarkers.Clear();
+                expandedFolders.Clear();
+                folders.Clear();
+                Populate(mainControl.GetWebresourcesSnapshot(), true);
+                if (expanded) tv.ExpandAll();
+            }
+            finally { tv.EndUpdate(); }
+            RefreshStartPage();
+            if (txtSearch.TextLength > 0) ScheduleSearch();
+        }
+
+        private readonly HashSet<WebresourceNode> pendingMarkers = new HashSet<WebresourceNode>();
+        private readonly HashSet<string> expandedFolders = new HashSet<string>();
+        private readonly Dictionary<string, FolderNode> folders = new Dictionary<string, FolderNode>(StringComparer.Ordinal);
+
+        private void Populate(IEnumerable<Webresource> resourcesToDisplay, bool reportInvalid)
+        {
+            var sorter = tv.TreeViewNodeSorter;
+            tv.TreeViewNodeSorter = null;
+            try { AttachResources(resourcesToDisplay, reportInvalid); }
+            finally { tv.TreeViewNodeSorter = sorter; }
+            foreach (var path in expandedFolders)
+                if (folders.TryGetValue(path, out var folder) && !folder.IsExpanded) folder.Expand();
+        }
+
+        private void AttachResources(IEnumerable<Webresource> resourcesToDisplay, bool reportInvalid)
+        {
             var rootNodes = new List<TreeNode>();
+            var added = new List<Webresource>();
 
             var invalidFilesList = new List<string>();
 
-            var orderedResources = resourcesToDisplay.OrderBy(r => r.Name.ToLower());
-            foreach (var resource in orderedResources)
+            foreach (var resource in resourcesToDisplay)
             {
                 if (Webresource.IsNameValid(resource.Name, OrganizationMajorVersion) &&
                     Webresource.IsValidExtension(Path.GetExtension(resource.Name), Settings))
                 {
+                    added.Add(resource);
                     var nameParts = resource.Name.Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries);
 
                     if (nameParts.Length == 1)
                     {
-                        var node = AddSingleNode(resource, nameParts);
+                        var node = RestoreNode(resource, nameParts, null, reportInvalid);
                         if (node != null)
                         {
                             rootNodes.Add(node);
@@ -491,7 +526,7 @@ Webresources will be considered has unchanged", @"Question", MessageBoxButtons.Y
                     }
                     else
                     {
-                        AddFolderNode(resource, nameParts, rootNodes);
+                        AddFolderNode(resource, nameParts, rootNodes, reportInvalid);
                     }
                 }
                 else
@@ -500,22 +535,21 @@ Webresources will be considered has unchanged", @"Question", MessageBoxButtons.Y
                 }
             }
 
-            if (invalidFilesList.Any())
+            if (reportInvalid && invalidFilesList.Any())
             {
                 ShowInvalidFilesRequested?.Invoke(this, new InvalidFilesEventArgs(invalidFilesList));
             }
 
-            tv.Nodes.Clear();
             tv.Nodes.AddRange(rootNodes.ToArray());
-            tv.Sort();
-            RefreshLinkMarkers();
-
-            if (expanded)
+            // Recompute each folder once, after all its children have been attached.
+            foreach (var folder in folders.Values.OrderByDescending(f => f.ResourceFullPath.Length))
+                folder.SetFolderColor(false);
+            foreach (var resource in added)
             {
-                tv.ExpandAll();
+                if (!(resource.Node is WebresourceNode node)) continue;
+                if (node.Parent == null || node.Parent.IsExpanded) node.UpdateLinkMarker();
+                else pendingMarkers.Add(node);
             }
-
-            RefreshStartPage();
         }
 
         internal void AddFilesAsNodes(FolderNode parentNode, List<string> files, List<string> invalidFileNames)
@@ -678,64 +712,143 @@ Webresources will be considered has unchanged", @"Question", MessageBoxButtons.Y
             }
         }
 
-        private void AddFolderNode(Webresource resource, string[] nameParts, object parent)
+        private WebresourceNode RestoreNode(Webresource resource, string[] parts, FolderNode folder, bool reload)
         {
-            var nextParts = nameParts.Skip(1).ToList();
-            var pathWithoutCurrent = string.Join("/", nextParts);
-            var fullPath = resource.Name.Replace(pathWithoutCurrent, "");
-            fullPath = fullPath.Remove(fullPath.Length - 1);
-
-            FolderNode existingNode = null;
-            if (parent is List<TreeNode> list)
+            if (reload || !(resource.Node is WebresourceNode node) || node.Resource != resource)
+                return AddSingleNode(resource, parts, folder, true);
+            node.RefreshColor();
+            if (folder != null)
             {
-                existingNode = list.OfType<FolderNode>().FirstOrDefault(n => n.ResourceFullPath == fullPath);
-            }
-            else if (parent is FolderNode folder)
-            {
-                existingNode = folder.Nodes.OfType<FolderNode>().FirstOrDefault(n => n.ResourceFullPath == fullPath);
-            }
-
-            if (existingNode != null)
-            {
-                if (nextParts.Count > 1)
-                {
-                    AddFolderNode(resource, nextParts.ToArray(), existingNode);
-                }
-                else
-                {
-                    AddSingleNode(resource, nextParts.ToArray(), existingNode);
-                }
-
-                return;
-            }
-
-            FolderNode node = null;
-            if (parent is List<TreeNode> rootList)
-            {
-                node = new FolderNode(true, fullPath);
-                rootList.Add(node);
-            }
-            else if (parent is FolderNode folder)
-            {
-                node = new FolderNode(false, fullPath, folder.FolderPath != null ? PathSafety.CombineInside(folder.FolderPath, fullPath) : null);
                 folder.Nodes.Add(node);
             }
+            return node;
+        }
 
-            if (nextParts.Count > 1)
+        private void AddFolderNode(Webresource resource, string[] nameParts, List<TreeNode> roots, bool reload)
+        {
+            FolderNode parentFolder = null;
+            var path = string.Empty;
+            for (int i = 0; i < nameParts.Length - 1; i++)
             {
-                AddFolderNode(resource, nextParts.ToArray(), node);
+                path = i == 0 ? nameParts[i] : path + "/" + nameParts[i];
+                if (!folders.TryGetValue(path, out var folder))
+                {
+                    folder = new FolderNode(i == 0, path);
+                    var saved = Settings?.GetFolderBinding(path);
+                    if (!string.IsNullOrEmpty(saved) && Directory.Exists(saved)) folder.FolderPath = saved;
+                    if (parentFolder == null) roots.Add(folder);
+                    else parentFolder.Nodes.Add(folder);
+                    folders.Add(path, folder);
+                }
+                parentFolder = folder;
             }
-            else
-            {
-                AddSingleNode(resource, nextParts.ToArray(), node);
-            }
+            RestoreNode(resource, nameParts, parentFolder, reload);
         }
 
         #endregion Treeview Display
 
         #region Search bar
 
-        private Thread searchThread;
+        private readonly DebouncedAction search;
+        private CancellationTokenSource pendingSearch;
+
+        private void CancelSearch()
+        {
+            pendingSearch?.Cancel();
+            search?.Cancel();
+        }
+
+        private void ScheduleSearch()
+        {
+            CancelSearch();
+            txtSearch.BackColor = UI.Guided.Look.Surface;
+            search?.Schedule(txtSearch.TextLength == 0, chkSearchInContent.Checked ? 300 : 200);
+        }
+
+        private async void ApplySearch()
+        {
+            if (mainControl == null || IsDisposed || Disposing) return;
+            var query = txtSearch.Text;
+            var content = chkSearchInContent.Checked && query.Length != 0;
+            using (var request = new CancellationTokenSource())
+            {
+                pendingSearch = request;
+                try
+                {
+                    var token = request.Token;
+                    var snapshot = mainControl.GetWebresourcesSnapshot().Select(resource => new
+                    {
+                        Resource = resource,
+                        Name = resource.ToString(),
+                        Content = content ? resource.UpdatedStringContent : null
+                    }).ToArray();
+                    var matches = query.Length == 0 ? snapshot.Select(x => x.Resource).ToArray()
+                        : await System.Threading.Tasks.Task.Run(() => snapshot.Where(x =>
+                        {
+                            token.ThrowIfCancellationRequested();
+                            return x.Name.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0
+                                || (x.Content?.IndexOf(query, StringComparison.OrdinalIgnoreCase) ?? -1) >= 0;
+                        }).Select(x => x.Resource).ToArray(), token);
+                    if (token.IsCancellationRequested || IsDisposed || Disposing) return;
+                    if (!mainControl.GetWebresourcesSnapshot().SequenceEqual(snapshot.Select(x => x.Resource)))
+                    {
+                        ScheduleSearch();
+                        return;
+                    }
+
+                    txtSearch.BackColor = matches.Length == 0 && query.Length > 0 ? Color.LightCoral : UI.Guided.Look.Surface;
+                    var wanted = new HashSet<Webresource>(matches);
+                    var top = tv.TopNode;
+                    var selection = tv.SelectedNode;
+                    tv.BeginUpdate();
+                    try
+                    {
+                        folders.Clear();
+                        RetainMatches(tv.Nodes, wanted);
+                        if (wanted.Count > 0) Populate(wanted, false);
+                        if (chkDisplayExpanded.Checked && wanted.Count > 0) tv.ExpandAll();
+                        if (selection?.TreeView == tv && tv.SelectedNode != selection) tv.SelectedNode = selection;
+                        if (top?.TreeView == tv) tv.TopNode = top;
+                    }
+                    finally { tv.EndUpdate(); }
+                    RefreshStartPage();
+                }
+                catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+                catch (Exception error)
+                {
+                    if (!request.IsCancellationRequested && !IsDisposed && !Disposing)
+                        MessageBox.Show(this, error.Message, "Search web resources", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+                finally
+                {
+                    if (pendingSearch == request) pendingSearch = null;
+                }
+            }
+        }
+
+        private void RetainMatches(TreeNodeCollection nodes, HashSet<Webresource> wanted)
+        {
+            for (var i = nodes.Count - 1; i >= 0; i--)
+            {
+                if (nodes[i] is FolderNode folder)
+                {
+                    if (folder.IsExpanded) expandedFolders.Add(folder.ResourceFullPath);
+                    else expandedFolders.Remove(folder.ResourceFullPath);
+                    RetainMatches(folder.Nodes, wanted);
+                    if (folder.Nodes.Count == 0) folder.Remove();
+                    else
+                    {
+                        folder.SetFolderColor(false);
+                        folders[folder.ResourceFullPath] = folder;
+                    }
+                }
+                else if (nodes[i] is WebresourceNode file && !wanted.Remove(file.Resource))
+                {
+                    pendingMarkers.Remove(file);
+                    file.Remove();
+                }
+            }
+        }
 
         private void chkDisplayExpanded_CheckedChanged(object sender, EventArgs e)
         {
@@ -751,26 +864,12 @@ Webresources will be considered has unchanged", @"Question", MessageBoxButtons.Y
 
         private void chkSearchInContent_CheckedChanged(object sender, EventArgs e)
         {
-            txtSearch.BackColor = UI.Guided.Look.Surface;
-            searchThread?.Abort();
-            searchThread = new Thread(DisplayWrs);
-            searchThread.Start();
-        }
-
-        private void DisplayWrs()
-        {
-            tv.Invoke(new Action(() =>
-            {
-                DisplayNodes(mainControl.WebresourcesCache, solution, chkDisplayExpanded.Checked);
-            }));
+            ScheduleSearch();
         }
 
         private void txtSearch_TextChanged(object sender, EventArgs e)
         {
-            txtSearch.BackColor = UI.Guided.Look.Surface;
-            searchThread?.Abort();
-            searchThread = new Thread(DisplayWrs);
-            searchThread.Start();
+            ScheduleSearch();
         }
 
         #endregion Search bar
@@ -791,6 +890,7 @@ Webresources will be considered has unchanged", @"Question", MessageBoxButtons.Y
 
         private void tsbCollapseAll_Click(object sender, EventArgs e)
         {
+            expandedFolders.Clear();
             tv.CollapseAll();
         }
 
@@ -820,9 +920,19 @@ Webresources will be considered has unchanged", @"Question", MessageBoxButtons.Y
 
         #region Treeview events
 
+        private bool checkingFolder;
+
         private void tv_AfterCheck(object sender, TreeViewEventArgs e)
         {
-            (e.Node as FolderNode)?.SetChildsCheckState();
+            if (checkingFolder || !(e.Node is FolderNode folder)) return;
+            checkingFolder = true;
+            tv.BeginUpdate();
+            try { folder.SetChildsCheckState(); }
+            finally
+            {
+                tv.EndUpdate();
+                checkingFolder = false;
+            }
         }
 
         private void tv_AfterSelect(object sender, TreeViewEventArgs e)

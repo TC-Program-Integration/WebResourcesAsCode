@@ -27,21 +27,25 @@ namespace MscrmTools.WebresourcesManager.CustomControls
             Resource.StateChanged += Resource_StateChanged;
             Resource.SavedToDisk += Resource_SavedToDisk;
 
-            ImageIndex = Resource.Synced ? syncedImageIndex : draftImageIndex;
-            SelectedImageIndex = Resource.Synced ? syncedImageIndex : draftImageIndex;
             Text = resource.Name.Split(new[] { '/' }, StringSplitOptions.RemoveEmptyEntries).Last();
             if (resource.HasExtensionlessMappingFile && settings.SyncMatchingJsFilesAsExtensionless)
             {
                 Text = System.IO.Path.GetFileNameWithoutExtension(Text ?? string.Empty);
             }
             Name = Text;
-            UpdateLinkMarker();
+            RefreshColor();
         }
 
         /// <summary>
         /// The web resource shown by this node
         /// </summary>
         public Webresource Resource { get; }
+
+        internal void Detach()
+        {
+            Resource.StateChanged -= Resource_StateChanged;
+            Resource.SavedToDisk -= Resource_SavedToDisk;
+        }
 
         /// <summary>
         /// Shows web resources that are not linked to a local file in italic, and the
@@ -104,6 +108,8 @@ namespace MscrmTools.WebresourcesManager.CustomControls
 
         public void RefreshColor()
         {
+            ImageIndex = Resource.Synced ? syncedImageIndex : draftImageIndex;
+            SelectedImageIndex = ImageIndex;
             ForeColor = Resource.State == WebresourceState.Saved ? Theme.RowReady :
                 Resource.State == WebresourceState.Draft ? Theme.RowConflict : Look.Ink;
         }
@@ -115,9 +121,6 @@ namespace MscrmTools.WebresourcesManager.CustomControls
         {
             ((Webresource)sender).Node.TreeView?.Invoke(new Action(() =>
             {
-                ImageIndex = Resource.Synced ? syncedImageIndex : draftImageIndex;
-                SelectedImageIndex = Resource.Synced ? syncedImageIndex : draftImageIndex;
-
                 RefreshColor();
 
                 (Parent as FolderNode)?.SetFolderColor();

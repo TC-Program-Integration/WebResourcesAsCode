@@ -59,7 +59,9 @@ namespace MscrmTools.WebresourcesManager.CustomControls
             }
         }
 
-        public void SetFolderColor()
+        public void SetFolderColor() => SetFolderColor(true);
+
+        internal void SetFolderColor(bool propagate)
         {
             // Search in child webresource nodes
             if (Nodes.OfType<WebresourceNode>().Any(n => n.Resource.State == WebresourceState.Draft))
@@ -84,7 +86,7 @@ namespace MscrmTools.WebresourcesManager.CustomControls
                 ForeColor = Look.Ink;
             }
 
-            if (Parent is FolderNode parent)
+            if (propagate && Parent is FolderNode parent)
             {
                 parent.SetFolderColor();
             }

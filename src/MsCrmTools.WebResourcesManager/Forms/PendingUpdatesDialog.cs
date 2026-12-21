@@ -108,13 +108,14 @@ namespace MscrmTools.WebresourcesManager.Forms
 
         private void refreshWebResource()
         {
-            clbWebresources.Items.Clear();
-
-            foreach (var resource in mainControl.WebresourcesCache.Where(savedAndNotIgnored))
+            clbWebresources.BeginUpdate();
+            try
             {
-                clbWebresources.Items.Add(resource);
-                clbWebresources.SetItemChecked(clbWebresources.Items.Count - 1, true);
+                clbWebresources.Items.Clear();
+                foreach (var resource in mainControl.WebresourcesCache.Where(savedAndNotIgnored))
+                    clbWebresources.Items.Add(resource, true);
             }
+            finally { clbWebresources.EndUpdate(); }
 
             btnApply.Enabled = clbWebresources.Items.Count > 0;
 

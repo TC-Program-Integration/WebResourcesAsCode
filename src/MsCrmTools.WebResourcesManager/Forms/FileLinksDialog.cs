@@ -86,7 +86,8 @@ namespace MscrmTools.WebresourcesManager.Forms
             cbbFilter.SelectedIndex = 0;
             cbbFilter.SelectedIndexChanged += (s, e) => RefreshGrid();
             txtSearch = new ToolStripTextBox { AutoSize = false, Width = Look.Px(200), ToolTipText = "Filter by web resource name or file path" };
-            txtSearch.TextChanged += (s, e) => RefreshGrid();
+            var txtSearchUpdate = new XrmTools.UI.DebouncedAction(this, RefreshGrid);
+            txtSearch.TextChanged += (s, e) => txtSearchUpdate.Schedule(txtSearch.Text.Length == 0);
 
             toolStrip.Items.AddRange(new ToolStripItem[]
             {
@@ -364,32 +365,34 @@ namespace MscrmTools.WebresourcesManager.Forms
             var sortOrder = dgv.SortOrder;
 
             dgv.SuspendLayout();
-            dgv.Rows.Clear();
-
-            foreach (var row in rows.Where(MatchesFilter))
+            try
             {
-                var gridRow = new DataGridViewRow { Tag = row };
-                // Only proposals get a checkbox. Other rows use an empty text cell, whose null
-                // value must be formatted as a string rather than the checkbox column's false.
-                gridRow.Cells.Add(row.ProposedPath != null
-                    ? (DataGridViewCell)new DataGridViewCheckBoxCell()
-                    : new DataGridViewTextBoxCell { Style = { NullValue = string.Empty } });
-                gridRow.Cells.Add(new DataGridViewTextBoxCell());
-                gridRow.Cells.Add(new DataGridViewTextBoxCell());
-                gridRow.Cells.Add(new DataGridViewTextBoxCell());
-                gridRow.Cells.Add(new DataGridViewTextBoxCell());
-                gridRow.Cells[colAccept.Index].ReadOnly = row.ProposedPath == null;
-                UpdateGridRow(gridRow, row);
-                dgv.Rows.Add(gridRow);
-                gridRow.Selected = selected.Contains(row);
-            }
+                dgv.Rows.Clear();
 
-            if (sortColumn != null && sortOrder != SortOrder.None)
-            {
-                dgv.Sort(sortColumn, sortOrder == SortOrder.Ascending ? System.ComponentModel.ListSortDirection.Ascending : System.ComponentModel.ListSortDirection.Descending);
-            }
+                foreach (var row in rows.Where(MatchesFilter))
+                {
+                    var gridRow = new DataGridViewRow { Tag = row };
+                    // Only proposals get a checkbox. Other rows use an empty text cell, whose null
+                    // value must be formatted as a string rather than the checkbox column's false.
+                    gridRow.Cells.Add(row.ProposedPath != null
+                        ? (DataGridViewCell)new DataGridViewCheckBoxCell()
+                        : new DataGridViewTextBoxCell { Style = { NullValue = string.Empty } });
+                    gridRow.Cells.Add(new DataGridViewTextBoxCell());
+                    gridRow.Cells.Add(new DataGridViewTextBoxCell());
+                    gridRow.Cells.Add(new DataGridViewTextBoxCell());
+                    gridRow.Cells.Add(new DataGridViewTextBoxCell());
+                    gridRow.Cells[colAccept.Index].ReadOnly = row.ProposedPath == null;
+                    UpdateGridRow(gridRow, row);
+                    dgv.Rows.Add(gridRow);
+                    gridRow.Selected = selected.Contains(row);
+                }
 
-            dgv.ResumeLayout();
+                if (sortColumn != null && sortOrder != SortOrder.None)
+                {
+                    dgv.Sort(sortColumn, sortOrder == SortOrder.Ascending ? System.ComponentModel.ListSortDirection.Ascending : System.ComponentModel.ListSortDirection.Descending);
+                }
+            }
+            finally { dgv.ResumeLayout(); }
             UpdateSummary();
         }
 

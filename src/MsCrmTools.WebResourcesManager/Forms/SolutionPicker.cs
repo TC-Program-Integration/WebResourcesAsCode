@@ -131,21 +131,23 @@ namespace MscrmTools.WebresourcesManager.Forms
             }
         }
 
+        private BackgroundWorker currentLoad;
+
         private void SearchSolutionByFriendlyName()
         {
             lstSolutions.Items.Clear();
 
-            BackgroundWorker worker = new BackgroundWorker();
+            var worker = currentLoad = new BackgroundWorker();
             worker.DoWork += worker_SearchByFriendlyName;
             worker.RunWorkerCompleted += worker_SearchCompleted;
-            worker.RunWorkerAsync();
+            worker.RunWorkerAsync(txbSolutionNameFilter.Text);
         }
 
         private void SolutionPicker_Load(object sender, EventArgs e)
         {
             lstSolutions.Items.Clear();
 
-            BackgroundWorker worker = new BackgroundWorker();
+            var worker = currentLoad = new BackgroundWorker();
             worker.DoWork += worker_DoWork;
             worker.RunWorkerCompleted += worker_RunWorkerCompleted;
             worker.RunWorkerAsync();
@@ -166,6 +168,15 @@ namespace MscrmTools.WebresourcesManager.Forms
 
         private void worker_RunWorkerCompleted(object sender, RunWorkerCompletedEventArgs e)
         {
+            ((BackgroundWorker)sender).Dispose();
+            if (IsDisposed || Disposing || sender != currentLoad) return;
+            currentLoad = null;
+            if (e.Error != null)
+            {
+                MessageBox.Show(this, e.Error.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+            var items = new System.Collections.Generic.List<ListViewItem>();
             foreach (Entity solution in ((EntityCollection)e.Result).Entities)
             {
                 ListViewItem item = new ListViewItem(solution["friendlyname"].ToString());
@@ -173,9 +184,10 @@ namespace MscrmTools.WebresourcesManager.Forms
                 item.SubItems.Add(((EntityReference)solution["publisherid"]).Name);
                 item.Tag = solution;
 
-                lstSolutions.Items.Add(item);
+                items.Add(item);
             }
 
+            lstSolutions.Items.AddRange(items.ToArray());
             lstSolutions.Enabled = true;
             btnSolutionPickerValidate.Enabled = true;
             SelectPreselectedSolution();
@@ -183,11 +195,20 @@ namespace MscrmTools.WebresourcesManager.Forms
 
         private void worker_SearchByFriendlyName(object sender, DoWorkEventArgs e)
         {
-            e.Result = RetrieveSolutions(txbSolutionNameFilter.Text);
+            e.Result = RetrieveSolutions((string)e.Argument);
         }
 
         private void worker_SearchCompleted(object sender, RunWorkerCompletedEventArgs e)
         {
+            ((BackgroundWorker)sender).Dispose();
+            if (IsDisposed || Disposing || sender != currentLoad) return;
+            currentLoad = null;
+            if (e.Error != null)
+            {
+                MessageBox.Show(this, e.Error.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+            var items = new System.Collections.Generic.List<ListViewItem>();
             foreach (Entity solution in ((EntityCollection)e.Result).Entities)
             {
                 ListViewItem item = new ListViewItem(solution.GetAttributeValue<string>("friendlyname"));
@@ -195,9 +216,10 @@ namespace MscrmTools.WebresourcesManager.Forms
                 item.SubItems.Add(solution.GetAttributeValue<EntityReference>("publisherid").Name);
                 item.Tag = solution;
 
-                lstSolutions.Items.Add(item);
+                items.Add(item);
             }
 
+            lstSolutions.Items.AddRange(items.ToArray());
             lstSolutions.Enabled = true;
             btnSolutionPickerValidate.Enabled = true;
         }

@@ -196,6 +196,12 @@ namespace MscrmTools.WebresourcesManager
                 return;
             }
 
+            if (Controls.GetChildIndex(pagesPanel, false) == 0 &&
+                Controls.GetChildIndex(busyBar, false) == 1 &&
+                Controls.GetChildIndex(noticeBar, false) == 2 &&
+                Controls.GetChildIndex(footerBar, false) == 3 &&
+                Controls.GetChildIndex(headerBar, false) == 4) return;
+
             // BringToFront outer-to-inner places outermost bars at highest z-index (docked first) and Fill at index 0
             headerBar.BringToFront();
             footerBar.BringToFront();
@@ -724,12 +730,8 @@ namespace MscrmTools.WebresourcesManager
 
         private void ShowStep(int step)
         {
-            currentStep = Math.Max(StepLoad, Math.Min(StepPush, step));
-            pageLoad.Visible = currentStep == StepLoad;
-            pageLinks.Visible = currentStep == StepLinks;
-            pageReview.Visible = currentStep == StepReview;
-            pagePush.Visible = currentStep == StepPush;
-            RefreshGuidedState();
+            currentStep = WebresourcesCache.Count == 0 ? StepLoad : Math.Max(StepLoad, Math.Min(StepPush, step));
+            XrmTools.UI.RenderUpdates.Transition(pagesPanel, new Control[] { pageLoad, pageLinks, pageReview, pagePush }, currentStep, RefreshGuidedState);
         }
 
         private void OnFooterBack()
@@ -801,7 +803,7 @@ namespace MscrmTools.WebresourcesManager
             }
 
             recentSolutionsKey = key;
-            recentSolutionsList.Controls.Clear();
+            XrmTools.UI.RenderUpdates.ClearOwned(recentSolutionsList);
             cardRecentSolutions.Visible = recents.Count > 0;
 
             for (var i = 0; i < recents.Count; i++)
@@ -870,9 +872,16 @@ namespace MscrmTools.WebresourcesManager
 
             var total = resources.Count;
             var hasResources = total > 0;
-            var pending = resources.Count(r => r != null && r.State == WebresourceState.Saved);
-            var linked = resources.Count(r => r != null && !string.IsNullOrEmpty(r.FilePath));
-            var drafts = resources.Count(r => r != null && r.State == WebresourceState.Draft);
+            var pending = 0;
+            var linked = 0;
+            var drafts = 0;
+            foreach (var resource in resources)
+            {
+                if (resource == null) continue;
+                if (!string.IsNullOrEmpty(resource.FilePath)) linked++;
+                if (resource.State == WebresourceState.Saved) pending++;
+                else if (resource.State == WebresourceState.Draft) drafts++;
+            }
 
             // Auto-advance StepLoad -> StepReview when web resources are loaded for the first time
             if (hasResources && !hasLoadedResourcesOnce)
@@ -902,7 +911,7 @@ namespace MscrmTools.WebresourcesManager
 
             stepper.Set(currentStep, new[] { true, hasResources, hasResources, hasResources });
             RefreshGuidedEnvironment();
-            RefreshRecentSolutionsList();
+            if (currentStep == StepLoad) RefreshRecentSolutionsList();
 
             tilePending.Set(pending, "Pending push", pending > 0 ? Severity.Warn : Severity.Info);
             tileLinked.Set(linked, "Linked to disk", linked > 0 ? Severity.Good : Severity.Info);
@@ -947,20 +956,23 @@ namespace MscrmTools.WebresourcesManager
             btnQuickLinks.Enabled = hasResources;
             btnQuickChecked.Enabled = hasResources;
 
-            var pendingNames = resources
-                .Where(r => r != null && r.State == WebresourceState.Saved)
-                .Select(r => r.Name)
-                .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
-                .ToList();
-            lblPushSummary.Text = pending > 0
-                ? $"{pending} changed web resource(s) ready to push."
-                : "No changed web resources ready to push yet.";
-            lblPushTargets.Text = lblEnvironmentSafety.Text + (drafts > 0 ? $" Note: {drafts} unsaved draft tab(s) — save with Ctrl+S to include them." : string.Empty);
-            lblPushList.Text = pendingNames.Count == 0
-                ? "Edit web resources in Step 3 (Review) or save linked local files, then return here to push."
-                : string.Join(Environment.NewLine, pendingNames.Take(10)) + (pendingNames.Count > 10 ? $"{Environment.NewLine}... and {pendingNames.Count - 10} more" : string.Empty);
-            rowPushAction.Button.Enabled = hasResources;
-            rowPushRefresh.Button.Enabled = hasResources;
+            if (currentStep == StepPush)
+            {
+                var pendingNames = resources
+                    .Where(r => r != null && r.State == WebresourceState.Saved)
+                    .Select(r => r.Name)
+                    .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                lblPushSummary.Text = pending > 0
+                    ? $"{pending} changed web resource(s) ready to push."
+                    : "No changed web resources ready to push yet.";
+                lblPushTargets.Text = lblEnvironmentSafety.Text + (drafts > 0 ? $" Note: {drafts} unsaved draft tab(s) — save with Ctrl+S to include them." : string.Empty);
+                lblPushList.Text = pendingNames.Count == 0
+                    ? "Edit web resources in Step 3 (Review) or save linked local files, then return here to push."
+                    : string.Join(Environment.NewLine, pendingNames.Take(10)) + (pendingNames.Count > 10 ? $"{Environment.NewLine}... and {pendingNames.Count - 10} more" : string.Empty);
+                rowPushAction.Button.Enabled = hasResources;
+                rowPushRefresh.Button.Enabled = hasResources;
+            }
 
             footerBar.Back.Visible = currentStep > StepLoad;
             switch (currentStep)
