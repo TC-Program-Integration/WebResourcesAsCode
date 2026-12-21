@@ -1,4 +1,4 @@
-# Web Resources Manager: developer guide
+# Web Resources as Code: developer guide
 
 This guide covers the features added on top of upstream
 [MscrmTools/MsCrmTools.WebResourcesManager](https://github.com/MscrmTools/MsCrmTools.WebResourcesManager)
@@ -9,25 +9,37 @@ in `AppCode/HelpContent.cs`.
 ## Building
 
 ### On Windows (Visual Studio)
-1. Open `MsCrmTools.WebResourcesManager.sln` in Visual Studio 2022 with the .NET Framework 4.8 developer pack.
+1. Open `WebResourcesAsCode.sln` in Visual Studio 2022 with the .NET Framework 4.8 developer pack.
 2. Ensure `XrmToolBox.Extensibility.dll` from the `TC-Program-Integration/XrmToolBox` fork is built in `external\XrmToolBox\...` or a sibling `XrmToolBox` folder (or pass `-p:XrmToolBoxExtensibilityDll=<path>`).
 3. Restore NuGet packages, then build **Release**.
-4. In Visual Studio Release builds, the post-build event looks for `ILMerge` `3.0.41` (`$(NuGetPackageRoot)ilmerge\3.0.41\tools\net452\ILMerge.exe`, or `$(SolutionDir)packages\ILMerge.3.0.41\...`) and merges `Fizzler`, `Yahoo.Yui.Compressor`, `Svg`, and `EcmaScript.NET` into `bin\Release\Plugins\MscrmTools.WebresourcesManager.dll` (falling back to copying if `ILMerge.exe` is missing).
+4. The BundlePlugin target uses ILMerge 3.0.41 to internalize the SharpVectors GDI renderer, YUICompressor.NET and EcmaScript.NET. Ship only `src/WebResourcesAsCode/bin/Release/Plugins/WebResourcesAsCode.dll` and the license notices.
 
-### With the .NET SDK only (no Visual Studio, no admin)
-`dotnet build -c Release` works from the solution folder or from `src/MsCrmTools.WebResourcesManager` (with `external/XrmTools.UI` initialized and the `TC-Program-Integration/XrmToolBox` fork `XrmToolBox.Extensibility.dll` available).
-`Directory.Build.targets` in the solution folder makes that possible for this legacy project: it gets the
-.NET Framework 4.8 reference assemblies from NuGet, enables Roslyn analyzers, converts preserialized `.resx` outputs back to classic `.NET Framework .resources` (`XrmToolsClassicResGen`), adds restored NuGet package DLLs (`XrmToolsPackageReferences`), disables the `ILMerge` post-build event (`XrmToolsNoPostBuildEvent`), and automatically copies Debug builds to `%AppData%\MscrmTools\XrmToolBox\Plugins` (`DeployToXrmToolBox`, override with `-p:DeployToXrmToolBox=false`).
-The five unmerged runtime DLLs (`MscrmTools.WebresourcesManager.dll`, `Fizzler.dll`, `Yahoo.Yui.Compressor.dll`, `Svg.dll`, `EcmaScript.NET.dll`) end up in `src/MsCrmTools.WebResourcesManager/bin/Release`.
+### With the .NET SDK on Windows
 
-### CI release builds (unmerged 5-DLL zip)
-The GitHub Actions workflow (`.github/workflows/build.yml`) builds on `windows-latest` with MSBuild and `/p:PostBuildEvent=`, producing an unmerged 5-DLL zip attached to GitHub Releases when a `v*` tag is pushed. XrmToolBox loads all 5 DLLs from its `Plugins` folder.
+Run `dotnet build WebResourcesAsCode.sln -c Release`. The legacy project uses Directory.Build.targets to obtain reference assemblies, resolve NuGet dependencies and convert binary resources to the classic .NET Framework format. Debug builds deploy automatically if the host Plugins directory exists. Pass `-p:DeployToXrmToolBox=false` to skip deployment.
+
+### Releases
+
+The GitHub Actions workflow builds and tests the bundled DLL, packs the NuGet specification, and publishes the ZIP and NuGet package for version tags. Keep the assembly version, nuspec version and tag aligned. The trusted publishing policy must match TC-Program-Integration/WebResourcesAsCode and build.yml.
+
+### Side-by-side verification
+
+Extract the official XrmToolBox Windows release into a scratch folder. Copy its matching published MscrmTools WebResources Manager DLL and the newly built bundled WebResourcesAsCode.dll into the scratch Plugins directory. Run the following from the project root with the path set to this isolated host.
+
+```powershell
+$hostDir = (Resolve-Path 'C:\test\XrmToolBox').Path
+Copy-Item "$hostDir\XrmToolBox.exe.config" "$hostDir\SideBySide.exe.config"
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /r:System.ComponentModel.Composition.dll "/r:$hostDir\XrmToolBox.Extensibility.dll" "/out:$hostDir\SideBySide.exe" tools\compatibility\SideBySide.cs
+& "$hostDir\SideBySide.exe"
+```
+
+This exercises MEF discovery, tool names, icons, CLI metadata and the construction of both controls without a Dataverse connection.
 
 ## Where things live
 
 | Feature | Main code |
 | --- | --- |
-| Plugin entry point & CLI metadata | `src/MsCrmTools.WebResourcesManager/MyPlugin.cs` |
+| Plugin entry point & CLI metadata | `src/WebResourcesAsCode/MyPlugin.cs` |
 | Guided 4-step UI shell, theme toggle, More menu, workflow pages | `MyPluginControl.Guided.cs`, `UI/Guided/*` |
 | Explorer, menus, push flow, watching, environments, editor, forms | `MyPluginControl.cs` |
 | Start screen content, explorer tree, link markers | `Forms/StartPageContent.cs`, `Forms/WebresourcesTreeView.cs`, `CustomControls/WebresourceNode.cs` |
@@ -38,7 +50,7 @@ The GitHub Actions workflow (`.github/workflows/build.yml`) builds on `windows-l
 | File watching | `AppCode/LinkedFileWatcher.cs` |
 | Push, confirm, details dialogs | `Forms/PushChangesDialog.cs`, `Forms/ConfirmDialog.cs`, `Forms/DetailsDialog.cs` |
 | Compare (built-in diff) | `Forms/DiffViewerForm.cs`, `AppCode/LineDiff.cs` |
-| Build before push & CLI workflow | `AppCode/BuildRunner.cs`, `AppCode/WebResourcesManagerCliWorkflow.cs` |
+| Build before push & CLI workflow | `AppCode/BuildRunner.cs`, `AppCode/WebResourcesAsCodeCliWorkflow.cs` |
 | Push to another environment | `AppCode/EnvironmentPusher.cs`, `Settings.EnvironmentTypes` |
 | Open a form using a script | `Forms/ScriptFormPicker.cs`, `Settings.ScriptForms` |
 | Path safety | `AppCode/PathSafety.cs` |
@@ -110,4 +122,4 @@ review document. The rules to keep when changing the code:
 - **Standalone checks (`tools/mono-checks`)**: run on Windows (.NET Framework 4.8) or Linux (Mono + Xvfb) against a fake `IOrganizationService`; see `tools/mono-checks/README.md`. They cover links, the links file, the build runner, conflict detection, pushing to another environment, the forms query, path safety, the environment rule, guided UI, and 5-theme switching.
 
 ## Commit history
-All additions sit cleanly on top of upstream commit `93e9bf3` (`git log 93e9bf3..HEAD` lists all 30+ fork commits). The initial 15 baseline patches (`0001`–`0015`) are archived in the umbrella `XrmToolBoxPlugins` repository under `patches/WebResourcesManager/`.
+All additions sit cleanly on top of upstream commit `93e9bf3` (`git log 93e9bf3..HEAD` lists all 30+ fork commits). The initial 15 baseline patches (`0001`–`0015`) are archived in the umbrella `XrmToolBoxPlugins` repository under `patches/WebResourcesAsCode/`.

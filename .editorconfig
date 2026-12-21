@@ -4,7 +4,7 @@
 # which has its own style and plenty of unused usings, stays untouched and silent.
 # New files of ours: add them to the list below.
 
-[src/MsCrmTools.WebResourcesManager/{AppCode/BuildRunner.cs,AppCode/EnvironmentPusher.cs,AppCode/FileLinkMatcher.cs,AppCode/HelpContent.cs,AppCode/LineDiff.cs,AppCode/LinkedFileWatcher.cs,AppCode/PathSafety.cs,AppCode/SharedLinksFile.cs,Forms/DiffViewerForm.cs,Forms/FileLinksDialog.cs,Forms/HelpDialog.cs,Forms/PushChangesDialog.cs,Forms/ScriptFormPicker.cs,Forms/TextOutputDialog.cs}]
+[src/WebResourcesAsCode/{AppCode/BuildRunner.cs,AppCode/EnvironmentPusher.cs,AppCode/FileLinkMatcher.cs,AppCode/HelpContent.cs,AppCode/LineDiff.cs,AppCode/LinkedFileWatcher.cs,AppCode/PathSafety.cs,AppCode/SharedLinksFile.cs,Forms/DiffViewerForm.cs,Forms/FileLinksDialog.cs,Forms/HelpDialog.cs,Forms/PushChangesDialog.cs,Forms/ScriptFormPicker.cs,Forms/TextOutputDialog.cs}]
 end_of_line = lf
 insert_final_newline = true
 trim_trailing_whitespace = true

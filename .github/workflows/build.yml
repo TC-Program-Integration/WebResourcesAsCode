@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: write
+  id-token: write
 
 jobs:
   build:
@@ -34,39 +35,79 @@ jobs:
       - name: Build XrmToolBox fork assemblies
         run: dotnet build external/XrmToolBox/XrmToolBox/XrmToolBox.csproj -c Release
 
-      - uses: microsoft/setup-msbuild@v2
+      - uses: NuGet/setup-nuget@v2
 
-      - name: Restore
-        run: msbuild MsCrmTools.WebResourcesManager.sln /t:Restore /p:Configuration=Release
+      - name: Build the bundled plugin and checks
+        run: dotnet build tools/checks/WebResourcesChecks.csproj -c Release
 
-      # The post-build step calls ILMerge from a packages folder that a PackageReference
-      # restore doesn't create, so it is turned off: the plugin ships with its 4 libraries
-      - name: Build
-        run: msbuild MsCrmTools.WebResourcesManager.sln /p:Configuration=Release /p:PostBuildEvent= /m
-
-      - name: Collect the plugin files
+      - name: Check the shipping assembly
         shell: pwsh
         run: |
-          $bin = "src/MsCrmTools.WebResourcesManager/bin/Release"
-          New-Item -ItemType Directory -Force out | Out-Null
-          foreach ($f in "MsCrmTools.WebResourcesManager.dll","Fizzler.dll","Yahoo.Yui.Compressor.dll","Svg.dll","EcmaScript.NET.dll") {
-            Copy-Item (Join-Path $bin $f) out/
-          }
-          Get-ChildItem out
+          $dll = 'src/WebResourcesAsCode/bin/Release/Plugins/WebResourcesAsCode.dll'
+          $checks = 'tools/checks/bin/Release/net48'
+          Copy-Item $dll $checks -Force
+          & "$checks/WebResourcesChecks.exe"
 
-      - name: Checks
-        run: dotnet run --project tools/checks/WebResourcesChecks.csproj -c Release
+      - name: Package and verify release files
+        shell: pwsh
+        run: |
+          $spec = 'src/WebResourcesAsCode/WebResourcesAsCode.nuspec'
+          $version = ([xml](Get-Content $spec -Raw)).package.metadata.version
+          $dll = Get-Item 'src/WebResourcesAsCode/bin/Release/Plugins/WebResourcesAsCode.dll'
+          if ($dll.VersionInfo.FileVersion -ne "$version.0") { throw 'NuGet and assembly version mismatch' }
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") { throw 'Tag and package version mismatch' }
+          New-Item -ItemType Directory -Force out,nupkg | Out-Null
+          Copy-Item $dll.FullName,LICENSE,licenses out -Recurse
+          nuget pack $spec -OutputDirectory nupkg -NonInteractive
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $zip = [IO.Compression.ZipFile]::OpenRead((Get-Item "nupkg/TCProgramIntegration.WebResourcesAsCode.$version.nupkg").FullName)
+          try {
+            $paths = $zip.Entries.FullName
+            if ((($paths -like '*.dll') -join ',') -ne 'lib/net48/Plugins/WebResourcesAsCode.dll') { throw 'Unexpected plugin files' }
+            foreach ($file in 'icon.png','LICENSE','README.md','licenses/SharpVectors.txt','licenses/YUICompressor.NET.txt','licenses/EcmaScript.NET.txt') {
+              if ($file -notin $paths) { throw "Missing $file" }
+            }
+          } finally { $zip.Dispose() }
 
       - uses: actions/upload-artifact@v4
         with:
-          name: WebResourcesManager
-          path: out/
+          name: WebResourcesAsCode
+          path: |
+            out/
+            nupkg/
 
-      - name: Attach to the release
+      - name: Publish the GitHub release
         if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          Compress-Archive -Path out/* -DestinationPath WebResourcesManager-${{ github.ref_name }}.zip
-          gh release create ${{ github.ref_name }} WebResourcesManager-${{ github.ref_name }}.zip --generate-notes
+          $tag = $env:GITHUB_REF_NAME
+          $archive = "WebResourcesAsCode-$tag.zip"
+          Compress-Archive -Path out/* -DestinationPath $archive
+          $package = (Get-Item nupkg/*.nupkg).FullName
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag $archive $package --verify-tag --title "Web Resources as Code $tag" --notes "Link Dataverse web resources to local files, watch edits, compare changes and push to dev or test. Installs alongside MscrmTools WebResources Manager. Existing webresources.links.xml files work without conversion. Copy only WebResourcesAsCode.dll into Plugins."
+          }
+
+      - name: NuGet Login (Trusted Publishing)
+        if: startsWith(github.ref, 'refs/tags/v')
+        id: nuget-login
+        uses: NuGet/login@v1
+        with:
+          user: moha-elhas
+
+      - name: Publish to NuGet.org
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $nupkgs = @(Get-ChildItem -Path nupkg -Filter *.nupkg | ForEach-Object { $_.FullName })
+          if ($nupkgs.Count -eq 0) { throw "No .nupkg files found in nupkg/" }
+          foreach ($pkg in $nupkgs) {
+            dotnet nuget push $pkg `
+              --api-key "${{ steps.nuget-login.outputs.NUGET_API_KEY }}" `
+              --source https://api.nuget.org/v3/index.json `
+              --skip-duplicate
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }

@@ -35,7 +35,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\MsCrmTools.WebResourcesManager\MsCrmTools.WebResourcesManager.csproj" />
+    <ProjectReference Include="..\..\src\WebResourcesAsCode\WebResourcesAsCode.csproj" />
     <Reference Include="System.Drawing" />
     <Reference Include="System.Windows.Forms" />
     <Reference Include="XrmToolBox.Extensibility" Condition="'$(UseXrmToolBoxNuGet)' != 'true' And Exists('$(XrmToolBoxExtensibilityDll)')">

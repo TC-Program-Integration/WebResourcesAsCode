@@ -1,5 +1,5 @@
 using System; using System.Collections.Generic; using System.IO; using System.Linq; using System.Reflection; using System.Windows.Forms;
-using Microsoft.Xrm.Sdk; using MscrmTools.WebresourcesManager; using MscrmTools.WebresourcesManager.AppCode;
+using Microsoft.Xrm.Sdk; using WebResourcesAsCode; using WebResourcesAsCode.AppCode;
 class T {
   static int fails; static void Check(bool ok, string what) { Console.WriteLine((ok ? "PASS " : "FAIL ") + what); if (!ok) fails++; }
   static string B64(string s) => Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(s));

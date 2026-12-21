@@ -5,7 +5,7 @@ jobs:
     vmImage: windows-latest
 
   variables:
-    ToolName: 'MsCrmTools.WebResourcesManager'
+    ToolName: 'WebResourcesAsCode'
 
   steps:
   - task: NuGetToolInstaller@0

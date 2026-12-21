@@ -1,6 +1,6 @@
 using System; using System.Collections.Generic; using System.IO; using System.Linq; using System.Reflection; using System.Windows.Forms;
 using Microsoft.Xrm.Sdk; using Microsoft.Xrm.Sdk.Query; using Microsoft.Crm.Sdk.Messages;
-using MscrmTools.WebresourcesManager; using MscrmTools.WebresourcesManager.AppCode;
+using WebResourcesAsCode; using WebResourcesAsCode.AppCode;
 class Fake : IOrganizationService {
   public Dictionary<Guid, Entity> Records = new Dictionary<Guid, Entity>(); public List<string> Log = new List<string>(); public QueryBase LastQuery;
   public Guid Create(Entity e) { var id = Guid.NewGuid(); e.Id = id; Records[id] = e; Log.Add("create " + e["name"]); return id; }

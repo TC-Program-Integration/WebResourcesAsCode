@@ -11,8 +11,8 @@ using Microsoft.Crm.Sdk.Messages;
 using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Messages;
 using Microsoft.Xrm.Sdk.Query;
-using MscrmTools.WebresourcesManager;
-using MscrmTools.WebresourcesManager.AppCode;
+using WebResourcesAsCode;
+using WebResourcesAsCode.AppCode;
 using Newtonsoft.Json.Linq;
 using XrmToolBox.Extensibility.Interfaces;
 
@@ -33,6 +33,18 @@ namespace WebResourcesChecks
             {
                 CheckPluginControlLoadsWithoutPreserializedResources();
                 CheckTreeSearch();
+                var identity = typeof(MyPlugin).Assembly.GetName();
+                Check(identity.Name == "WebResourcesAsCode" && typeof(Settings).Assembly.GetName().Name == identity.Name,
+                    "Independent plugin and settings identity");
+                Check(typeof(MyPlugin).Assembly.GetType("WebResourcesAsCode.AppCode.WebResourcesAsCodeCliWorkflow") != null,
+                    "CLI metadata names a real workflow");
+                using (var preview = WebResourcesAsCode.Forms.Contents.ImageContentForm.PreviewSvg(Encoding.UTF8.GetBytes(
+                    "<svg xmlns='http://www.w3.org/2000/svg' width='32' height='24'><rect width='32' height='24' fill='red'/></svg>")))
+                    Check(preview.Width == 32 && preview.Height == 24 && preview.GetPixel(12, 12).R == 255 && preview.GetPixel(12, 12).G == 0,
+                        "SVG preview renders the source dimensions and color");
+                var legacy = Path.Combine(root, "webresources.links.xml");
+                File.WriteAllText(legacy, "<WebResourcesManagerLinks><Links><Link Name='new_/one.js' Path='one.js'/></Links></WebResourcesManagerLinks>");
+                Check(SharedLinksFile.Load(legacy).Links.Single().Name == "new_/one.js", "Existing link files remain readable");
                 CheckGetPlainTextStripsBomAndKeepsLeadingQuote();
                 CheckSaveToDiskLazyLoadsBinaryPng();
                 CheckRetrieveWebresourcesPagesAndBatches(root);
@@ -106,7 +118,7 @@ namespace WebResourcesChecks
             try
             {
                 using (var ctrl = new MyPlugin().GetControl() as MyPluginControl)
-                using (var explorer = new MscrmTools.WebresourcesManager.Forms.WebresourcesTreeView(ctrl))
+                using (var explorer = new WebResourcesAsCode.Forms.WebresourcesTreeView(ctrl))
                 {
                     var settings = new Settings();
                     explorer.Settings = settings;
@@ -280,7 +292,7 @@ namespace WebResourcesChecks
                 ["json"] = "true"
             });
 
-            var listExit = await WebResourcesManagerCliWorkflow.ExecuteAsync(listCtx, CancellationToken.None);
+            var listExit = await WebResourcesAsCodeCliWorkflow.ExecuteAsync(listCtx, CancellationToken.None);
             Check(listExit == 0, $"CLI list with short -l/-s flags returns 0 (actual {listExit})");
             var listObj = JObject.FromObject(listUi.WrittenObjects.Last());
             var listJson = (JArray)listObj["WebResources"];
@@ -292,7 +304,7 @@ namespace WebResourcesChecks
             // Local modification vs pull --yes without/with --overwrite
             File.WriteAllText(linkedPath, "console.log('local edit');", new UTF8Encoding(false));
             var pullNoOverwriteUi = new FakeCliInteraction { NonInteractive = true, AutoConfirm = true };
-            var pullNoOverwriteExit = await WebResourcesManagerCliWorkflow.ExecuteAsync(
+            var pullNoOverwriteExit = await WebResourcesAsCodeCliWorkflow.ExecuteAsync(
                 MakeContext("pull", connection, service, pullNoOverwriteUi, new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                 {
                     ["l"] = linksPath,
@@ -304,7 +316,7 @@ namespace WebResourcesChecks
                 $"pull --yes preserves locally modified file when --overwrite is omitted (exit={pullNoOverwriteExit})");
 
             var pullOverwriteUi = new FakeCliInteraction { NonInteractive = true, AutoConfirm = true };
-            var pullOverwriteExit = await WebResourcesManagerCliWorkflow.ExecuteAsync(
+            var pullOverwriteExit = await WebResourcesAsCodeCliWorkflow.ExecuteAsync(
                 MakeContext("pull", connection, service, pullOverwriteUi, new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                 {
                     ["l"] = linksPath,
@@ -319,7 +331,7 @@ namespace WebResourcesChecks
             // Untrusted buildCommand blocked without --allow-repo-build even under --yes --non-interactive
             File.WriteAllText(linkedPath, "console.log('push edit');", new UTF8Encoding(false));
             var pushBlockedUi = new FakeCliInteraction { NonInteractive = true, AutoConfirm = true };
-            var pushBlockedExit = await WebResourcesManagerCliWorkflow.ExecuteAsync(
+            var pushBlockedExit = await WebResourcesAsCodeCliWorkflow.ExecuteAsync(
                 MakeContext("push", connection, service, pushBlockedUi, new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                 {
                     ["l"] = linksPath,
@@ -349,7 +361,7 @@ namespace WebResourcesChecks
                     return false;
                 }
             };
-            var conflictExit = await WebResourcesManagerCliWorkflow.ExecuteAsync(
+            var conflictExit = await WebResourcesAsCodeCliWorkflow.ExecuteAsync(
                 MakeContext("push", connection, service, conflictUi, new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                 {
                     ["l"] = linksPath,
@@ -429,7 +441,7 @@ namespace WebResourcesChecks
 
             // 1. list --json shows all 5 new linked files with Status=New, correct types, and classifies other_existing/ghost/notes properly
             var listUi = new FakeCliInteraction { NonInteractive = true, AutoConfirm = true, OutputFormat = CliOutputFormat.Json };
-            var listExit = await WebResourcesManagerCliWorkflow.ExecuteAsync(
+            var listExit = await WebResourcesAsCodeCliWorkflow.ExecuteAsync(
                 MakeContext("list", connection, service, listUi, new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                 {
                     ["l"] = linksPath,
@@ -458,7 +470,7 @@ namespace WebResourcesChecks
 
             // 2. diff --json includes all 5 new files with EnvironmentText == "" and LocalText == file content
             var diffUi = new FakeCliInteraction { NonInteractive = true, AutoConfirm = true, OutputFormat = CliOutputFormat.Json };
-            var diffExit = await WebResourcesManagerCliWorkflow.ExecuteAsync(
+            var diffExit = await WebResourcesAsCodeCliWorkflow.ExecuteAsync(
                 MakeContext("diff", connection, service, diffUi, new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                 {
                     ["l"] = linksPath,
@@ -477,7 +489,7 @@ namespace WebResourcesChecks
 
             // 3. pull --yes --overwrite does NOT overwrite or empty new local-only linked files
             var pullUi = new FakeCliInteraction { NonInteractive = true, AutoConfirm = true };
-            var pullExit = await WebResourcesManagerCliWorkflow.ExecuteAsync(
+            var pullExit = await WebResourcesAsCodeCliWorkflow.ExecuteAsync(
                 MakeContext("pull", connection, service, pullUi, new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                 {
                     ["l"] = linksPath,
@@ -498,7 +510,7 @@ namespace WebResourcesChecks
 
             // 4. push creates all 5 new web resources, updates 1 existing, publishes all 6, and adds all 6 to mysol
             var pushUi = new FakeCliInteraction { NonInteractive = true, AutoConfirm = true, OutputFormat = CliOutputFormat.Json };
-            var pushExit = await WebResourcesManagerCliWorkflow.ExecuteAsync(
+            var pushExit = await WebResourcesAsCodeCliWorkflow.ExecuteAsync(
                 MakeContext("push", connection, service, pushUi, new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                 {
                     ["l"] = linksPath,
@@ -540,7 +552,7 @@ namespace WebResourcesChecks
 
             // 5. Re-running push is idempotent (Created=0, Updated=0, Failed=0)
             var secondPushUi = new FakeCliInteraction { NonInteractive = true, AutoConfirm = true, OutputFormat = CliOutputFormat.Json };
-            var secondPushExit = await WebResourcesManagerCliWorkflow.ExecuteAsync(
+            var secondPushExit = await WebResourcesAsCodeCliWorkflow.ExecuteAsync(
                 MakeContext("push", connection, service, secondPushUi, new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                 {
                     ["l"] = linksPath,

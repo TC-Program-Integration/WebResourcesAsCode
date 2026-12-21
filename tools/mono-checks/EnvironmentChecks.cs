@@ -1,5 +1,5 @@
 using System; using System.Collections.Generic; using System.Diagnostics; using System.Linq; using System.Reflection; using System.Text; using System.Windows.Forms; using System.Drawing;
-using Microsoft.Xrm.Sdk; using McTools.Xrm.Connection; using MscrmTools.WebresourcesManager; using MscrmTools.WebresourcesManager.AppCode; using MscrmTools.WebresourcesManager.Forms;
+using Microsoft.Xrm.Sdk; using McTools.Xrm.Connection; using WebResourcesAsCode; using WebResourcesAsCode.AppCode; using WebResourcesAsCode.Forms;
 class T {
   static int fails; static void Check(bool ok, string what) { Console.WriteLine((ok ? "PASS " : "FAIL ") + what); if (!ok) fails++; }
   static void Pump(int n = 10) { for (int i = 0; i < n; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(50); } }

@@ -1,4 +1,4 @@
-# Contributing to WebResourcesManager
+# Contributing to WebResourcesAsCode
 
 Thanks for working on this project. This guide covers how changes get in.
 
