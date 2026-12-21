@@ -1,5 +1,5 @@
 using System; using System.Reflection; using System.Text; using System.Threading; using System.Windows.Forms; using System.Drawing;
-using Microsoft.Xrm.Sdk; using MscrmTools.WebresourcesManager; using MscrmTools.WebresourcesManager.AppCode;
+using Microsoft.Xrm.Sdk; using WebResourcesAsCode; using WebResourcesAsCode.AppCode;
 class T { [STAThread] static void Main() {
   Settings.KeepInMemory = true;
   var f = new Form(); var c = new MyPluginControl { Dock = DockStyle.Fill }; f.Controls.Add(c); f.Show();

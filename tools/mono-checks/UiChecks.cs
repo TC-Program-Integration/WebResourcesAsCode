@@ -8,9 +8,9 @@ using System.Reflection;
 using System.Drawing;
 using System.Windows.Forms;
 using Microsoft.Xrm.Sdk;
-using MscrmTools.WebresourcesManager;
-using MscrmTools.WebresourcesManager.AppCode;
-using MscrmTools.WebresourcesManager.UI.Guided;
+using WebResourcesAsCode;
+using WebResourcesAsCode.AppCode;
+using WebResourcesAsCode.UI.Guided;
 using WeifenLuo.WinFormsUI.Docking;
 
 class UiChecks
@@ -133,7 +133,7 @@ class UiChecks
                 XrmTools.UI.Theme.SetTheme(kind, save: false);
                 Pump(3);
                 var expected = XrmTools.UI.Theme.ForKind(kind);
-                Check(c.BackColor.ToArgb() == expected.Page.ToArgb(), "theme " + kind + " updates WebResourcesManager Page background");
+                Check(c.BackColor.ToArgb() == expected.Page.ToArgb(), "theme " + kind + " updates WebResourcesAsCode Page background");
                 Check(tv.BackColor.ToArgb() == expected.Page.ToArgb(), "theme " + kind + " updates WebresourcesTreeView background");
                 Check(dpMain.DockBackColor.ToArgb() == expected.Page.ToArgb(), "theme " + kind + " updates DockPanel background");
             }

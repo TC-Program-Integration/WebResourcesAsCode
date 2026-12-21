@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
+  <metadata>
+    <id>TCProgramIntegration.WebResourcesAsCode</id>
+    <version>1.0.0</version>
+    <title>Web Resources as Code</title>
+    <authors>Mohammed Elhasnaoui, MscrmTools, TC-Program-Integration contributors</authors>
+    <requireLicenseAcceptance>false</requireLicenseAcceptance>
+    <license type="expression">GPL-3.0-or-later</license>
+    <icon>icon.png</icon>
+    <iconUrl>https://raw.githubusercontent.com/TC-Program-Integration/WebResourcesAsCode/main/assets/icon.png</iconUrl>
+    <readme>README.md</readme>
+    <projectUrl>https://github.com/TC-Program-Integration/WebResourcesAsCode</projectUrl>
+    <repository type="git" url="https://github.com/TC-Program-Integration/WebResourcesAsCode.git" />
+    <summary>Link Dataverse web resources to files in your repository, compare changes and push to dev or test.</summary>
+    <description>Work on Dataverse web resources in your editor. Watch linked files, compare local and remote changes, run builds and review updates before pushing. An independent fork of MscrmTools WebResources Manager.</description>
+    <releaseNotes>First independent release. Installs alongside WebResources Manager, reads existing webresources.links.xml mappings and supports the web-resources-as-code CLI workflow.</releaseNotes>
+    <copyright>Copyright © MscrmTools 2018 and contributors, including TC-Program-Integration 2026</copyright>
+    <tags>XrmToolBox Plugin WebResourcesAsCode WebResources Dataverse JavaScript CSS HTML</tags>
+    <dependencies>
+      <dependency id="XrmToolBox" version="1.2026.9.78" />
+    </dependencies>
+  </metadata>
+  <files>
+    <file src="bin/Release/Plugins/WebResourcesAsCode.dll" target="lib/net48/Plugins" />
+    <file src="../../assets/icon.png" target="icon.png" />
+    <file src="../../README.md" target="README.md" />
+    <file src="../../LICENSE" target="LICENSE" />
+    <file src="../../licenses/EcmaScript.NET.txt" target="licenses/EcmaScript.NET.txt" />
+    <file src="../../licenses/SharpVectors.txt" target="licenses/SharpVectors.txt" />
+    <file src="../../licenses/YUICompressor.NET.txt" target="licenses/YUICompressor.NET.txt" />
+  </files>
+</package>

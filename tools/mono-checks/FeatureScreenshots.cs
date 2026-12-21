@@ -1,5 +1,5 @@
 using System; using System.Collections.Generic; using System.Diagnostics; using System.Reflection; using System.Text; using System.Windows.Forms; using System.Drawing; using System.Linq;
-using Microsoft.Xrm.Sdk; using McTools.Xrm.Connection; using MscrmTools.WebresourcesManager; using MscrmTools.WebresourcesManager.AppCode; using MscrmTools.WebresourcesManager.Forms;
+using Microsoft.Xrm.Sdk; using McTools.Xrm.Connection; using WebResourcesAsCode; using WebResourcesAsCode.AppCode; using WebResourcesAsCode.Forms;
 class T {
   static string B64(string s) { return Convert.ToBase64String(Encoding.UTF8.GetBytes(s)); }
   static void Pump(int n = 10) { for (int i = 0; i < n; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(50); } }
@@ -8,7 +8,7 @@ class T {
   static void Place(Form d) { d.StartPosition = FormStartPosition.Manual; d.Location = new Point(120, 80); }
   [STAThread] static void Main(string[] a) {
     string dir = a[0];
-    var f = new Form { StartPosition = FormStartPosition.Manual, Location = new Point(0,0), Size = new Size(1280, 800), Text = "Web Resources Manager", BackColor = Color.White };
+    var f = new Form { StartPosition = FormStartPosition.Manual, Location = new Point(0,0), Size = new Size(1280, 800), Text = "Web Resources as Code", BackColor = Color.White };
     var c = new MyPluginControl { Dock = DockStyle.Top, Height = 40 };
     f.Controls.Add(c); f.Show(); Pump();
     var settings = (Settings)F(c, "settings");

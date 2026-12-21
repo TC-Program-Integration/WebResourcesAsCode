@@ -1,6 +1,6 @@
 <Project>
   <!--
-    Lets the legacy (non SDK-style) MsCrmTools.WebResourcesManager project build with `dotnet build` and load in
+    Lets the legacy (non SDK-style) WebResourcesAsCode project build with `dotnet build` and load in
     VS Code, with no Visual Studio and no admin rights. Applies only to the dotnet CLI's MSBuild
     (MSBuildRuntimeType=Core): Visual Studio's MSBuild and the CI workflow ignore all of it.
 
@@ -10,8 +10,7 @@
       3. NuGet package DLLs are never referenced   -> the XrmToolsPackageReferences target below reads
          (dotnet's MSBuild lacks the legacy-project    obj\project.assets.json and adds them as <Reference>
          package-asset resolution)
-      4. ILMerge post-build step needs VS tooling  -> disabled (CI turns it off too, see build.yml)
-  -->
+    -->
   <PropertyGroup Condition="'$(MSBuildRuntimeType)' == 'Core'">
     <GenerateResourceUsePreserializedResources>true</GenerateResourceUsePreserializedResources>
     <!-- Both are needed for the build to report IDE* diagnostics (e.g. unused usings, see .editorconfig, which limits
@@ -166,13 +165,6 @@
           Command="powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;$(IntermediateOutputPath)_classic_resx.ps1&quot; -Manifest &quot;$(IntermediateOutputPath)_classic_resx.txt&quot;" />
   </Target>
 
-  <!-- The upstream csproj sets PostBuildEvent after this file is imported, so it can only be cleared at run time,
-       and early: CoreBuild's own dependencies already include the PostBuildEvent target. -->
-  <Target Name="XrmToolsNoPostBuildEvent" BeforeTargets="BeforeBuild" Condition="'$(MSBuildRuntimeType)' == 'Core'">
-    <PropertyGroup>
-      <PostBuildEvent></PostBuildEvent>
-    </PropertyGroup>
-  </Target>
 
   <!--
     Copies the built plugin into XrmToolBox's Plugins folder after a Debug build (what a plain `dotnet build` does),
@@ -190,7 +182,7 @@
   <Target Name="DeployToXrmToolBox" AfterTargets="Build" Condition="'$(MSBuildRuntimeType)' == 'Core' And '$(DeployToXrmToolBox)' == 'true' And Exists('$(XrmToolBoxPluginsDir)')">
     <Copy SourceFiles="$(XrmToolBoxPluginsDir)\$(TargetFileName)" DestinationFolder="$(MSBuildProjectDirectory)\obj\deploy-backup"
           Condition="Exists('$(XrmToolBoxPluginsDir)\$(TargetFileName)')" Retries="0" ContinueOnError="true" />
-    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(XrmToolBoxPluginsDir)" Retries="0" ContinueOnError="WarnAndContinue">
+    <Copy SourceFiles="$(TargetDir)Plugins\$(TargetFileName)" DestinationFolder="$(XrmToolBoxPluginsDir)" Retries="0" ContinueOnError="WarnAndContinue">
       <Output TaskParameter="CopiedFiles" ItemName="_XrmToolBoxDeployed" />
     </Copy>
     <Message Condition="'@(_XrmToolBoxDeployed)' != ''" Importance="high" Text="Deployed $(TargetFileName) to $(XrmToolBoxPluginsDir) (close XrmToolBox first if you see a copy warning)" />

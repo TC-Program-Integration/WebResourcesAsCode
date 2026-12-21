@@ -18,8 +18,8 @@ doesn't run, and they work the same on Windows with .NET Framework (use `csc` in
 ## Running on Windows
 The checks also run with .NET Framework 4.8 on Windows, without Mono:
 
-1. Build the solution in Release with `dotnet build MsCrmTools.WebResourcesManager.sln -c Release` (requires `XrmToolBox.Extensibility.dll` from the `TC-Program-Integration/XrmToolBox` fork; `Directory.Build.targets` automatically disables `PostBuildEvent` and emits classic `.resources` via `XrmToolsClassicResGen`).
-2. Copy `src\MsCrmTools.WebResourcesManager\bin\Release` to a scratch folder, and copy `XrmToolBox.Extensibility.dll` from the `TC-Program-Integration/XrmToolBox` fork build into that scratch folder (`<Private>False</Private>` keeps it out of `bin\Release`).
+1. Build the solution in Release with `dotnet build WebResourcesAsCode.sln -c Release` (requires `XrmToolBox.Extensibility.dll` from the `TC-Program-Integration/XrmToolBox` fork; `Directory.Build.targets` emits classic `.resources` via `XrmToolsClassicResGen`).
+2. Copy `src\WebResourcesAsCode\bin\Release` to a scratch folder, and copy `XrmToolBox.Extensibility.dll` from the `TC-Program-Integration/XrmToolBox` fork build into that scratch folder (`<Private>False</Private>` keeps it out of `bin\Release`).
 3. Compile each check with the SDK's Roslyn `csc.dll` (`dotnet <sdk>\Roslyn\bincore\csc.dll`) against the net48 reference assemblies (`microsoft.netframework.referenceassemblies.net48`, skipping `*Wrapper.dll` and `*Thunk.dll`), the plugin DLL and its dependencies in the scratch folder. Use `/target:exe /platform:anycpu` and write the `.exe` into the scratch folder (`UiChecks.cs` must be compiled as `UiChecks.exe`).
 4. Next to each `.exe`, add a `.exe.config` with `assemblyBinding` redirects from older versions to the versions shipped in the scratch folder.
 5. Run each `.exe` from the scratch folder. `EnvironmentChecks` takes a screenshot path as argument.
@@ -30,12 +30,12 @@ The checks (except the screenshot helpers) set `Settings.KeepInMemory = true`, s
 Requirements: `mono-complete`, `xvfb` and ImageMagick's `import` (for screenshots).
 
 ```sh
-cd src/MsCrmTools.WebResourcesManager/bin/Release      # after a Release build (copy XrmToolBox.Extensibility.dll from the fork here too)
+cd src/WebResourcesAsCode/bin/Release      # after a Release build (copy XrmToolBox.Extensibility.dll from the fork here too)
 Xvfb :99 -screen 0 1280x800x24 &
 mcs -out:/tmp/FeatureChecks.exe -r:System.Windows.Forms -r:System.Drawing -r:System.Xml \
     -r:System.Runtime.Serialization -r:System.ServiceModel -r:WeifenLuo.WinFormsUI.Docking.dll \
-    -r:MscrmTools.WebresourcesManager.dll -r:Microsoft.Xrm.Sdk.dll -r:Microsoft.Crm.Sdk.Proxy.dll \
-    -r:XrmToolBox.Extensibility.dll -r:McTools.Xrm.Connection.dll -r:Svg.dll \
+    -r:WebResourcesAsCode.dll -r:Microsoft.Xrm.Sdk.dll -r:Microsoft.Crm.Sdk.Proxy.dll \
+    -r:XrmToolBox.Extensibility.dll -r:McTools.Xrm.Connection.dll -r:SharpVectors.Core.dll -r:SharpVectors.Dom.dll -r:SharpVectors.Model.dll -r:SharpVectors.Rendering.Gdi.dll \
     ../../../tools/mono-checks/FeatureChecks.cs
 DISPLAY=:99 MONO_PATH=. mono /tmp/FeatureChecks.exe   # prints PASS/FAIL lines, then ALL PASSED
 ```

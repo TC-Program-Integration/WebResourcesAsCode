@@ -1,5 +1,5 @@
 using System; using System.Diagnostics; using System.Linq; using System.Reflection; using System.Windows.Forms; using System.Drawing;
-using MscrmTools.WebresourcesManager; using MscrmTools.WebresourcesManager.AppCode; using MscrmTools.WebresourcesManager.Forms;
+using WebResourcesAsCode; using WebResourcesAsCode.AppCode; using WebResourcesAsCode.Forms;
 class T {
   static void Pump(int n = 10) { for (int i = 0; i < n; i++) { Application.DoEvents(); System.Threading.Thread.Sleep(50); } }
   static void Snap(string file) { Pump(); Process.Start("import", "-window root " + file).WaitForExit(); }
